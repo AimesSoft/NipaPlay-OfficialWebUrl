@@ -78,4 +78,6 @@ node scripts/sync-official-content.mjs --task=assets
 ```
 
 The sync script writes mutable content into `NIPAPLAY_DATA_ROOT`, keeping the Git
-worktree clean for automatic deployments.
+worktree clean for automatic deployments. The release task also writes
+`next-release.json` with the latest published Next 2.x developer preview tag.
+The homepage and Next page use it to link to GitHub for preview downloads.

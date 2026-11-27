@@ -76,12 +76,12 @@ try {
 async function runSelectedTask(selected) {
   switch (selected) {
     case "all":
-      await recordTask("releases", syncReleases);
+      await syncReleaseChannels();
       await recordTask("docs", syncDocs);
       await recordTask("assets", syncAssets);
       return;
     case "releases":
-      await recordTask("releases", syncReleases);
+      await syncReleaseChannels();
       return;
     case "docs":
       await recordTask("docs", syncDocs);
@@ -102,6 +102,44 @@ async function recordTask(name, fn) {
       error: error instanceof Error ? error.message : String(error)
     };
   }
+}
+
+async function syncReleaseChannels() {
+  await recordTask("next-release", syncNextRelease);
+  await recordTask("releases", syncReleases);
+}
+
+async function syncNextRelease() {
+  const previews = [];
+  const stages = ["alpha", "beta", "rc"];
+  const pageSize = 100;
+  for (let page = 1; ; page++) {
+    const releases = await githubJson(`https://api.github.com/repos/${releaseRepo}/releases?per_page=${pageSize}&page=${page}`);
+    if (!Array.isArray(releases)) {
+      throw new Error("GitHub release list is not an array");
+    }
+    for (const release of releases) {
+      if (release.draft || !release.prerelease) continue;
+      const match = /^v2\.(\d+)\.(\d+)-(alpha|beta|rc)\.(\d+)$/.exec(release.tag_name);
+      if (!match) continue;
+      const [, minor, patch, stage, number] = match;
+      previews.push({ tag: release.tag_name, version: [Number(minor), Number(patch), stages.indexOf(stage), Number(number)] });
+    }
+    if (releases.length < pageSize) break;
+  }
+
+  if (previews.length === 0) {
+    throw new Error("No published NipaPlay Next 2.x previews found");
+  }
+  previews.sort((left, right) => {
+    for (const [index, value] of right.version.entries()) {
+      if (value !== left.version[index]) return value - left.version[index];
+    }
+    return 0;
+  });
+  const manifest = { tag: previews[0].tag };
+  await writeJsonAtomic(dataPath("next-release.json"), manifest);
+  return manifest;
 }
 
 async function syncReleases() {
